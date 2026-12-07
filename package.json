@@ -1,6 +1,7 @@
 {
-  "name": "n2n-workspace",
+  "name": "n2n-mcp-core",
   "version": "1.0.0",
+  "license": "Apache-2.0",
   "private": true,
   "workspaces": [
     "apps/*",
@@ -8,8 +9,18 @@
   ],
   "scripts": {
     "dev:gateway": "npm run dev --workspace=n2n-gateway",
-    "dev:hype": "npm run dev --workspace=hype-web",
-    "dev:docs": "npm run dev --workspace=docs-portal",
-    "build": "npm run build --workspaces"
+    "build": "npm run build --workspaces",
+    "test": "npm run test --workspaces",
+    "test:pqc": "node --test tests/pqc_hybrid.test.ts",
+    "bench:pqc": "node benchmarks/pqc_overhead.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.41",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.3.3"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.5.0",
+    "@noble/post-quantum": "^0.7.1"
   }
 }

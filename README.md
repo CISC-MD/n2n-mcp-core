@@ -4,7 +4,7 @@
 
 The N2N Protocol is a global B2A (Business-to-Agent) gateway and deterministic routing standard for autonomous AI agents. It provides a highly secure, strictly typed bridge between untrusted external AI systems and your internal business logic.
 
-![N2N Architecture](https://img.shields.io/badge/Architecture-B2A-blue) ![License](https://img.shields.io/badge/License-MIT-green) ![Status](https://img.shields.io/badge/Status-Production-success)
+![N2N Architecture](https://img.shields.io/badge/Architecture-B2A-blue) ![License](https://img.shields.io/badge/License-Apache--2.0-green) ![Status](https://img.shields.io/badge/Status-Production-success)
 
 ---
 
@@ -27,6 +27,23 @@ N2N solves this by decoupling the **compute load** from the **routing layer**.
 | **SLA & Timeouts** | Explicit SLA guarantees and timeouts executed at the Gateway level. |
 | **Prompt Injection Attacks** | Hardcore payload validation via `AJV` *before* hitting the business agent. |
 | **Data Exfiltration & Privacy** | Edge Node execution. Sensitive data is AES-256-CBC encrypted; the Gateway acts strictly as a blind transit router. |
+
+---
+
+## Post-Quantum Cryptography (PQC) Architecture
+
+To protect autonomous AI agent pipelines and Business-to-Agent (B2A) / Model Context Protocol (MCP) exchanges against *Harvest Now, Decrypt Later (HNDL)* attacks and future classical key compromise, N2N introduces a **Crypto-Agility** transport and attestation layer aligned with **NIST FIPS 203** and **NIST FIPS 204**:
+
+- **Cryptographic Profiles (`crypto_profile_id`):** Supports `0x01` Classical (`X25519 + Ed25519`) and `0x02` Hybrid PQC (`X25519 + ML-KEM-768` and `Ed25519 + ML-DSA-65`) with downgrade-protected signed capability negotiation.
+- **Hybrid Key Encapsulation:** `X25519 + ML-KEM-768` combined via `HKDF-SHA3-256` bound to domain-separated session and transcript context, paired with ephemeral session-ticket caching to preserve low MCP latency.
+- **Strict Dual Attestation:** Deterministic `RFC 8785` (JCS) canonicalization for MCP `tools/call` and `tool_result` envelopes with **strict conjunctive verification** (a payload is valid ONLY if both `Ed25519` and `ML-DSA-65` verify).
+- **Open-Core Governance:** The open cryptographic core and protocol standards are stewarded by non-profit **I.P. CISC (`CISC-MD`)** under the **Apache-2.0** open-source license.
+
+**Technical Specification & Resources:**
+- Protocol Specification: [docs/RFC-001-PQC-HYBRID-TRANSPORT.md](./docs/RFC-001-PQC-HYBRID-TRANSPORT.md)
+- Public PQC Architecture Overview: [https://n2n.md/pqc](https://n2n.md/pqc)
+- Security & Disclosure Policy: [SECURITY.md](./SECURITY.md)
+- 2027 Engineering Roadmap (M1–M6): [ROADMAP.md](./ROADMAP.md)
 
 ---
 
