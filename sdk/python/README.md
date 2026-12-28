@@ -5,7 +5,7 @@ Python client SDK for N2N-PQC (RFC-001 Profile `0x02`): hybrid `X25519 + ML-KEM-
 ## Install
 
 ```bash
-pip install n2n-pqc
+pip install --pre n2n-pqc
 ```
 
 ## Usage

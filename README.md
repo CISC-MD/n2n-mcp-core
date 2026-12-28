@@ -18,7 +18,7 @@ Profile `0x01` (`X25519` + `Ed25519`) is supported for classical fallback when n
 ## Quickstart (TypeScript / Node.js >= 20)
 
 ```bash
-npm install n2n-mcp-core
+npm install n2n-mcp-core@beta
 ```
 
 Connect to `https://api.n2n.md` and call `gateway_status` via standard MCP `tools/call`:
@@ -53,7 +53,7 @@ console.log({ init, ping, tools, status });
 ## Quickstart (Python >= 3.10)
 
 ```bash
-pip install n2n-pqc
+pip install --pre n2n-pqc
 ```
 
 ```python
