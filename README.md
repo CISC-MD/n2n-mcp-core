@@ -1,228 +1,151 @@
-# N2N Protocol (B2A Gateway)
+# n2n-mcp-core
 
-**Make your business Agent-Ready.**
+**Crypto-Agile Hybrid Post-Quantum Cryptography (PQC) core for N2N B2A and Model Context Protocol (MCP) transports.**
 
-The N2N Protocol is a global B2A (Business-to-Agent) gateway and deterministic routing standard for autonomous AI agents. It provides a highly secure, strictly typed bridge between untrusted external AI systems and your internal business logic.
+![License](https://img.shields.io/badge/License-Apache--2.0-green) ![CI](https://github.com/CISC-MD/n2n-mcp-core/actions/workflows/ci.yml/badge.svg) ![Node](https://img.shields.io/badge/Node-%3E%3D20.0.0-blue) ![Standards](https://img.shields.io/badge/NIST-FIPS%20203%20%2F%20204-purple)
 
-![N2N Architecture](https://img.shields.io/badge/Architecture-B2A-blue) ![License](https://img.shields.io/badge/License-Apache--2.0-green) ![Status](https://img.shields.io/badge/Status-Production-success)
-
----
-
-## The Core Concept
-
-Autonomous AI agents (Initiators) often hallucinate when parsing standard HTML websites. They also face severe security barriers when trying to authenticate, perform payments, or execute actions on behalf of a user. 
-
-N2N solves this by decoupling the **compute load** from the **routing layer**.
-
-### Topology
-1. **Gateway (api.n2n.md):** A lightweight Fastify + Redis router. It acts as a registry, schema validator, and clearinghouse. **It executes no business logic.**
-2. **Edge Node (Business Agent):** A secure, on-premise server or local machine (e.g., Edge Node behind NAT) running your private logic and LLMs.
-3. **Initiator:** Any external AI agent (OpenClaw, Antigravity, etc.) looking to execute a task.
-
-### Why N2N?
-
-| Problem | N2N Solution |
-| :--- | :--- |
-| **LLM HTML Parsing Hallucinations** | Strict JSON contracts with `additionalProperties: false`. |
-| **SLA & Timeouts** | Explicit SLA guarantees and timeouts executed at the Gateway level. |
-| **Prompt Injection Attacks** | Hardcore payload validation via `AJV` *before* hitting the business agent. |
-| **Data Exfiltration & Privacy** | Edge Node execution. Sensitive data is AES-256-CBC encrypted; the Gateway acts strictly as a blind transit router. |
+`n2n-mcp-core` is the open-source reference implementation of [RFC-001: PQC Hybrid Transport](./docs/RFC-001-PQC-HYBRID-TRANSPORT.md), stewarded by non-profit **I.P. CISC (`CISC-MD`)** under the **Apache-2.0** license. It protects autonomous AI agent pipelines and Business-to-Agent (B2A) node-to-node exchanges against *Harvest Now, Decrypt Later (HNDL)* attacks, downgrade attacks, and MCP payload malleability.
 
 ---
 
-## Post-Quantum Cryptography (PQC) Architecture
+## Key Features
 
-To protect autonomous AI agent pipelines and Business-to-Agent (B2A) / Model Context Protocol (MCP) exchanges against *Harvest Now, Decrypt Later (HNDL)* attacks and future classical key compromise, N2N introduces a **Crypto-Agility** transport and attestation layer aligned with **NIST FIPS 203** and **NIST FIPS 204**:
-
-- **Cryptographic Profiles (`crypto_profile_id`):** Supports `0x01` Classical (`X25519 + Ed25519`) and `0x02` Hybrid PQC (`X25519 + ML-KEM-768` and `Ed25519 + ML-DSA-65`) with downgrade-protected signed capability negotiation.
-- **Hybrid Key Encapsulation:** `X25519 + ML-KEM-768` combined via `HKDF-SHA3-256` bound to domain-separated session and transcript context, paired with ephemeral session-ticket caching to preserve low MCP latency.
-- **Strict Dual Attestation:** Deterministic `RFC 8785` (JCS) canonicalization for MCP `tools/call` and `tool_result` envelopes with **strict conjunctive verification** (a payload is valid ONLY if both `Ed25519` and `ML-DSA-65` verify).
-- **Open-Core Governance:** The open cryptographic core and protocol standards are stewarded by non-profit **I.P. CISC (`CISC-MD`)** under the **Apache-2.0** open-source license.
-
-**Technical Specification & Resources:**
-- Protocol Specification: [docs/RFC-001-PQC-HYBRID-TRANSPORT.md](./docs/RFC-001-PQC-HYBRID-TRANSPORT.md)
-- Public PQC Architecture Overview: [https://n2n.md/pqc](https://n2n.md/pqc)
-- Security & Disclosure Policy: [SECURITY.md](./SECURITY.md)
-- 2027 Engineering Roadmap (M1–M6): [ROADMAP.md](./ROADMAP.md)
-
-**Performance Note (Pure-JS Reference Backend):**
-- On Node.js pure JS (`@noble/post-quantum`), `X25519 + ML-KEM-768` adds `< 0.3 ms` over classical `X25519`, and `Resumed Symmetric-Only` (`HKDF + AES-256-GCM`, `sig_len = 0`) achieves sub-millisecond streaming latency.
-- The bottleneck in pure JS is `ML-DSA-65 Sign` (~11.5 ms due to lattice rejection sampling). For high-throughput signed gateways, a native backend (`OpenSSL 3.5+` / Rust N-API) is planned for **M5** behind the existing `CryptoProvider` interface.
+- **Crypto-Agile Profiles (`crypto_profile_id`):**
+  - `0x01` Classical: `X25519` + `Ed25519`
+  - `0x02` Hybrid PQC: `X25519 + ML-KEM-768` (NIST FIPS 203) & `Ed25519 + ML-DSA-65` (NIST FIPS 204)
+- **48-Byte Sign-then-Encrypt Binary Envelope:** Header authenticated as AES-256-GCM AAD, binding `version`, `profile`, `flags`, `session_id`, `nonce`, `timestamp_ms`, `payload_len`, `kem_ct_len`, and `sig_len`.
+- **Downgrade-Resistant Handshake (`NegotiationGuard`):** Monotonic per-peer profile pinning (`0x02` cannot be downgraded to `0x01`), transcript-bound `T_neg` verification, and uniform JSON-RPC 2.0 error codes (`-32041` to `-32046`).
+- **Strict Conjunctive Dual Attestation:** Deterministic `RFC 8785` (JCS) canonicalization. Under Profile `0x02`, a payload is accepted **only** if both `Ed25519` and `ML-DSA-65` verify unconditionally.
+- **Stateless Resumed Frame Derivation:** Per-nonce key derivation from `kTicket` (`HKDF-SHA3-256`) with replay protection (`ReplayCache` / pluggable `ReplayStore`), clock-skew enforcement (`±30 s`), and session budgets (`900 s` / `10,000` frames).
+- **Modular `CryptoProvider` Interface:** Ships with `NobleCryptoProvider` (`@noble/post-quantum`, `@noble/curves`, `@noble/hashes`, zero native build deps) ready for a native backend (`OpenSSL 3.5+` / Rust N-API) in **M5**.
 
 ---
 
-## 🚀 Quickstart: Joining the Network
+## Quickstart
 
-Integrating your business into the N2N B2A network takes less than 5 minutes. No open ports, no complex NAT configurations.
-
-### 1. Publish Your Manifest
-Declare your capabilities, economics, and strictly typed JSON schemas using an `n2n.yaml` file. The Gateway uses this manifest to generate dynamic AJV validators.
-
-```yaml
-# n2n.yaml example
-network:
-  node_id: "example_business_core"
-  type: "edge_polling" 
-  public_key: "-----BEGIN PUBLIC KEY-----\n..." 
-
-economics:
-  currency: "credits"
-  sla_timeout_ms: 15000 
-
-capabilities:
-  - action_id: "get_service_quote"
-    description: "Request service pricing"
-    cost_override: 5
-    payload_schema:
-      type: "object"
-      additionalProperties: false
-      properties:
-        service_type: 
-          type: "string"
-          enum: ["audit", "development", "architecture"]
-      required: ["service_type"]
-```
-
-### 2. Start Your Edge Worker (Robust Production Example)
-Run a secure, daemonized Long-Polling worker inside your infrastructure. This example uses RSA cryptography to sign ACKs and includes exponential backoff for resilience.
-
-```python
-import asyncio
-import httpx
-import json
-import base64
-import logging
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import padding
-from cryptography.hazmat.primitives import serialization
-
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-
-GATEWAY_URL = "https://api.n2n.md/v1/b2a"
-NODE_TOKEN = "edge_node_generic_core_secret"
-
-# Загрузка приватного ключа Edge Node для подписи ответов
-with open("/opt/n2n/keys/private_key.pem", "rb") as key_file:
-    PRIVATE_KEY = serialization.load_pem_private_key(key_file.read(), password=None)
-
-def sign_payload(payload_dict: dict) -> str:
-    payload_bytes = json.dumps(payload_dict, sort_keys=True).encode('utf-8')
-    signature = PRIVATE_KEY.sign(
-        payload_bytes,
-        padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
-        hashes.SHA256()
-    )
-    return base64.b64encode(signature).decode('utf-8')
-
-async def process_task(action_id: str, payload: dict) -> dict:
-    if action_id == "query_semantic_payload":
-        # Локальный LLM/Скрипт
-        await asyncio.sleep(1)
-        return {"payload_id": payload.get("payload_id"), "result_data": 8500, "status": "success"}
-    raise ValueError("Unknown action_id")
-
-async def main():
-    headers = {"Authorization": f"Bearer {NODE_TOKEN}"}
-    limits = httpx.Limits(max_keepalive_connections=5, max_connections=10)
-    
-    async with httpx.AsyncClient(headers=headers, timeout=30.0, limits=limits) as client:
-        backoff = 1
-        while True:
-            try:
-                resp = await client.get(f"{GATEWAY_URL}/poll")
-                backoff = 1 # Сброс при успешном коннекте
-                
-                if resp.status_code == 204:
-                    continue
-                resp.raise_for_status()
-                
-                task = resp.json()
-                result = await process_task(task["action_id"], task["payload"])
-                
-                # Формируем и подписываем ACK
-                ack_payload = {
-                    "message_id": task["message_id"],
-                    "status": "success",
-                    "result_payload": result
-                }
-                ack_payload["signature"] = sign_payload(ack_payload)
-                
-                await client.post(f"{GATEWAY_URL}/ack", json=ack_payload)
-                logging.info(f"Task {task['message_id']} executed and signed.")
-                
-            except Exception as e:
-                logging.error(f"Worker fault: {e}. Backing off for {backoff}s.")
-                await asyncio.sleep(backoff)
-                backoff = min(backoff * 2, 60)
-
-if __name__ == "__main__":
-    asyncio.run(main())
-```
-
-### 3. Daemonization on macOS (launchd)
-To ensure the worker runs persistently in the background, set it up as a `launchd` service.
-
-Create the file: `~/Library/LaunchAgents/md.n2n.edge.plist`
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>md.n2n.edge</string>
-    
-    <key>ProgramArguments</key>
-    <array>
-        <string>/opt/homebrew/bin/python3</string>
-        <string>/opt/n2n/edge_worker.py</string>
-    </array>
-    
-    <key>RunAtLoad</key>
-    <true/>
-    
-    <key>KeepAlive</key>
-    <true/>
-    
-    <key>StandardOutPath</key>
-    <string>/tmp/n2n_edge.log</string>
-    <key>StandardErrorPath</key>
-    <string>/tmp/n2n_edge_err.log</string>
-</dict>
-</plist>
-```
-
-Activate the service:
-```bash
-launchctl load ~/Library/LaunchAgents/md.n2n.edge.plist
-launchctl start md.n2n.edge
-```
-
----
-
-## Development & Deployment
-
-The N2N core infrastructure is built on Node.js, Fastify, Redis, and PostgreSQL.
+Requires **Node.js >= 20.0.0** (CI verifies Node 20, 22, and 24).
 
 ```bash
-# Clone and install dependencies
-cd core
-npm install
-
-# Run the Fastify B2A Router
+npm ci
+npm run typecheck
 npm run build
-npm start
+npm test
+npm run bench
 ```
 
-### Docs Portal
-The official technical documentation and asset downloads are available via our high-performance Vite static site generator located in the `docs-portal/` directory.
+### Minimal Usage
 
-```bash
-cd docs-portal
-npm install
-npm run dev
+```ts
+import { randomBytes } from 'node:crypto';
+import {
+  canonicalizeJcs,
+  createDefaultCryptoProvider,
+  Direction,
+  Flags,
+  makeNonce,
+  openEnvelope,
+  parseEnvelopeHeader,
+  ProfileId,
+  sealEnvelope,
+} from './src/index.ts'; // or 'n2n-mcp-core' after build
+
+const provider = createDefaultCryptoProvider();
+const profile = ProfileId.HYBRID_PQC;
+const sessionId = randomBytes(16);
+const nowMs = Date.now();
+
+const peerKem = provider.generateKemKeyPair(profile);
+const nodeSign = provider.generateSignKeyPair(profile);
+const ctx = {
+  profile,
+  sessionId,
+  senderNodeId: 'node-a',
+  receiverNodeId: 'node-b',
+  transcriptHash: randomBytes(32),
+};
+
+const payload = canonicalizeJcs({ jsonrpc: '2.0', id: 1, method: 'tools/call' });
+const meta = {
+  profile,
+  canonicalizationId: 0x01 as const,
+  sessionId,
+  timestampMs: nowMs,
+  keyId: 'node-a#1',
+  receiverNodeId: 'node-b',
+};
+
+const { ciphertext, session } = provider.encapsulateSession(peerKem.publicKey, ctx, nowMs);
+const signature = provider.signAttestation(payload, meta, nodeSign);
+const frame = sealEnvelope({
+  profile,
+  flags: Flags.NONE,
+  sessionId,
+  nonce: makeNonce(Direction.TX, 1n),
+  timestampMs: nowMs,
+  aeadKey: session.kTx,
+  canonicalPayload: payload,
+  signature,
+  kemCiphertext: ciphertext,
+});
+
+const parsed = parseEnvelopeHeader(frame, nowMs);
+const recvSession = provider.decapsulateSession(parsed.kemCiphertext, peerKem, ctx, nowMs);
+const opened = openEnvelope(parsed, recvSession.kTx);
+const ok = provider.verifyAttestation(opened.canonicalPayload, opened.signature, meta, nodeSign.publicKey);
+console.log({ ok });
 ```
 
 ---
 
-*Architected for a decentralized, agent-first future.*
+## Benchmarks (Pure-JS Reference Backend)
+
+Measured with `npm run bench` (`Node.js v24.14.1`, `darwin/arm64`, Apple M4 Pro, 100 iterations, 10 warmup):
+
+| Operation | Classical `0x01` | Hybrid PQC `0x02` | Delta |
+| :--- | ---: | ---: | ---: |
+| KEM KeyGen | 0.223 ms | 0.456 ms | +0.234 ms |
+| KEM Encapsulate + HKDF | 0.853 ms | 1.149 ms | +0.296 ms |
+| KEM Decapsulate + HKDF | 0.599 ms | 1.006 ms | +0.407 ms |
+| Sign KeyGen | 0.140 ms | 1.560 ms | +1.420 ms |
+| Attestation Sign (JCS) | 0.283 ms | 9.926 ms | +9.643 ms |
+| Attestation Verify (JCS) | 0.681 ms | 2.316 ms | +1.635 ms |
+| Full Envelope Seal (48B) | 1.097 ms | 10.639 ms | +9.543 ms |
+| Full Envelope Open (48B) | 1.401 ms | 3.451 ms | +2.049 ms |
+| Resumed Frame Seal (Ticket) | 0.288 ms | 10.282 ms | +9.994 ms |
+| Resumed Frame Open (Ticket) | 0.684 ms | 2.295 ms | +1.611 ms |
+| **Resumed Symmetric-Only Seal (AEAD, `sig=0`)** | **0.007 ms** | **0.005 ms** | **-0.002 ms** |
+| **Resumed Symmetric-Only Open (AEAD, `sig=0`)** | **0.007 ms** | **0.006 ms** | **-0.001 ms** |
+
+> **Performance Note:** On Node.js pure JS (`@noble/post-quantum`), `X25519 + ML-KEM-768` adds `< 0.4 ms` over classical `X25519`, and `Resumed Symmetric-Only` (`HKDF + AES-256-GCM`, `sig_len = 0`) runs in `~0.006 ms`. The bottleneck in pure JS is `ML-DSA-65 Sign` (`~10–11.5 ms` due to lattice rejection sampling). For high-throughput signed gateways, a native backend (`OpenSSL 3.5+` / Rust N-API) plugs into the existing `CryptoProvider` interface in milestone **M5**.
+
+---
+
+## Repository Structure
+
+```text
+src/
+  index.ts                 # Public package entrypoint
+  pqc/
+    types.ts               # Constants, profile IDs, error codes (-32041..-32046), interfaces
+    crypto-provider.ts     # NobleCryptoProvider (X25519, ML-KEM-768, Ed25519, ML-DSA-65, HKDF-SHA3-256, JCS)
+    envelope.ts            # 48B Sign-then-Encrypt envelope, AES-256-GCM AAD, ReplayCache
+    handshake.ts           # NegotiationGuard (downgrade-resistant HELLO / HELLO_ACK)
+    index.ts               # Module exports & createDefaultCryptoProvider()
+tests/
+  pqc.test.ts              # Wire size budget, round-trip, JCS determinism, negative security tests
+benchmarks/
+  pqc_core_bench.ts        # Classical vs Hybrid PQC vs Symmetric-Only microbenchmark
+docs/
+  RFC-001-PQC-HYBRID-TRANSPORT.md
+```
+
+---
+
+## Specifications, Security & Governance
+
+- **RFC Specification:** [docs/RFC-001-PQC-HYBRID-TRANSPORT.md](./docs/RFC-001-PQC-HYBRID-TRANSPORT.md)
+- **Public PQC Architecture Overview:** [https://n2n.md/pqc](https://n2n.md/pqc)
+- **Security & Disclosure Policy:** [SECURITY.md](./SECURITY.md)
+- **2027 Engineering Roadmap (M1–M6):** [ROADMAP.md](./ROADMAP.md)
+- **Companion CBOM Auditor:** [CISC-MD/cbom-mcp-auditor](https://github.com/CISC-MD/cbom-mcp-auditor)
+- **License:** [Apache-2.0](./LICENSE) — stewarded by **I.P. CISC (`CISC-MD`)**.
