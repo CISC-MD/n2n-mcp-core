@@ -24,7 +24,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
     "build:workspaces": "npm run build --workspaces",
-    "test": "tsx --test tests/pqc.test.ts",
+    "test": "tsx --test tests/*.test.ts",
     "bench": "tsx benchmarks/pqc_core_bench.ts"
   },
   "devDependencies": {
