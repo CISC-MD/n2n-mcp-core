@@ -1,6 +1,6 @@
 # n2n-pqc
 
-Python client SDK for N2N-PQC (RFC-001 Profile `0x02`): hybrid `X25519 + ML-KEM-768` key encapsulation, `Ed25519 + ML-DSA-65` signatures, and `AES-256-GCM` framing for MCP over HTTP.
+Python client SDK (`n2n-pqc==2.0.0b1`) for N2N-PQC (RFC-001 Profile `0x02`): hybrid `X25519 + ML-KEM-768` key encapsulation, `Ed25519 + ML-DSA-65` signatures, and `AES-256-GCM` 48-byte binary envelope framing for Model Context Protocol (MCP `2024-11-05`) over HTTP.
 
 ## Install
 

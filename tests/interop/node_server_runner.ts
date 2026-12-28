@@ -1,5 +1,5 @@
 /**
- * Live N2NPqcServer harness for cross-language interop tests.
+ * Live N2NPqcServer test runner for cross-language interop tests.
  * Prints one JSON line on stdout: { url, nodeId, signPublicKey, kemPublicKey }.
  * Env: ALLOW_SYMMETRIC_ONLY=1 enables unattested resumed frames.
  */

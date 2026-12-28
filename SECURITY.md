@@ -6,9 +6,8 @@ The `n2n-mcp-core` project maintains active security support for the following p
 
 | Version / Profile | Cryptographic Suite | Security Support Status |
 | :--- | :--- | :--- |
-| **v2.x — Profile `0x02` (Hybrid PQC)** | `X25519 + ML-KEM-768` (FIPS 203) & `Ed25519 + ML-DSA-65` (FIPS 204) | **In Development (Target Default for v2.0.0 GA — Q4 2027)** |
-| **v1.x — Profile `0x01` (Classical)** | `X25519` & `Ed25519` | **Active (Current Production / Legacy Interop)** |
-| **v1.0 — Legacy Examples** | `RSA-PSS` & `AES-256-CBC` | **Deprecated (Migrate to `0x02`)** |
+| **v2.x — Profile `0x02` (Hybrid PQC)** | `X25519 + ML-KEM-768` (FIPS 203), `Ed25519 + ML-DSA-65` (FIPS 204), `AES-256-GCM` | **Active (Default in `n2n-mcp-core@2.0.0-beta.1` & `n2n-pqc==2.0.0b1`, live on `https://api.n2n.md`)** |
+| **v2.x — Profile `0x01` (Classical)** | `X25519`, `Ed25519`, `AES-256-GCM` | **Supported (Classical Interop when not pinned to `0x02`)** |
 
 ---
 
@@ -41,9 +40,9 @@ We take the security of N2N protocol implementations, cryptographic combiners, a
 1. **Harvest Now, Decrypt Later (HNDL):** Passive adversaries capturing encrypted N2N/MCP traffic today for future decryption by a Cryptographically Relevant Quantum Computer (CRQC). Mitigated by hybrid `X25519 + ML-KEM-768` key encapsulation with `HKDF-SHA3-256` transcript binding.
 2. **Cryptographic Downgrade Attacks:** Active MITM adversaries attempting to strip `0x02` capabilities to force classical `0x01` handshakes. Mitigated by signed capability negotiation transcripts, manifest profile pinning, and AAD-bound `crypto_profile_id` headers.
 3. **MCP Tool-Call Spoofing & Payload Malleability:** Adversaries injecting or mutating JSON-RPC 2.0 `tools/call` or `tool_result` frames. Mitigated by RFC 8785 JCS deterministic canonicalization and **strict conjunctive dual signature verification** (a frame is accepted ONLY if both `Ed25519` and `ML-DSA-65` verify).
-4. **Side-Channel & Implementation Bugs:** Custom mathematical implementations are strictly prohibited in this repository. All Post-Quantum Cryptography (PQC) primitives rely on ACVP-validated NIST FIPS 203/204 reference libraries (`@noble/post-quantum`) behind a modular `CryptoProvider` interface supporting native OpenSSL 3.5+/liboqs/RustCrypto backends, and all ephemeral shared secrets MUST be explicitly zeroized in memory immediately after derivation.
+4. **Side-Channel & Implementation Bugs:** Custom mathematical implementations are strictly prohibited in this repository. All Post-Quantum Cryptography (PQC) primitives rely on ACVP-validated NIST FIPS 203/204 libraries (`@noble/post-quantum` in TypeScript/Node.js and `cryptography` backed by OpenSSL 3.5+ in Python) behind a modular `CryptoProvider` interface, and all ephemeral shared secrets MUST be explicitly zeroized in memory immediately after derivation.
 
-For full protocol details, see [docs/RFC-001-PQC-HYBRID-TRANSPORT.md](./docs/RFC-001-PQC-HYBRID-TRANSPORT.md) and [https://n2n.md/pqc](https://n2n.md/pqc).
+For full protocol details, see [docs/RFC-001-PQC-HYBRID-TRANSPORT.md](./docs/RFC-001-PQC-HYBRID-TRANSPORT.md), [https://n2n.md](https://n2n.md), and the live gateway at `https://api.n2n.md`.
 
 ---
 
@@ -51,7 +50,7 @@ For full protocol details, see [docs/RFC-001-PQC-HYBRID-TRANSPORT.md](./docs/RFC
 
 To ensure long-term public trust, independent security review, and clean compliance with European public-interest research standards:
 
-- **I.P. Center for Innovation in Cybersecurity (I.P. CISC / `CISC-MD`)** — an independent non-profit research and cybersecurity institution registered in the Republic of Moldova — acts as the steward of the open-source N2N cryptographic core (`n2n-mcp-core`), protocol RFCs, reference Crypto-Agility SDKs, and PQC readiness/CBOM auditing tools. All open-core artifacts in this repository remain publicly auditable under permissive open-source licensing (see [LICENSE](./LICENSE)).
+- **I.P. CISC (`CISC-MD`)** — an independent non-profit research and cybersecurity institution registered in the Republic of Moldova — acts as the steward of the open-source N2N cryptographic core (`n2n-mcp-core`), Python SDK (`n2n-pqc`), protocol RFCs, and PQC readiness/CBOM auditing tools. All open-core artifacts in this repository remain publicly auditable under the **Apache-2.0** license (see [LICENSE](./LICENSE)).
 - **Entropica AI S.R.L.** — an independent commercial deep-tech SME — develops proprietary enterprise infrastructure atop the public N2N standard, including high-throughput commercial B2A gateways, KMS/HSM key orchestration, and local B2B AI deployments.
 
 Background IP, grant-funded public deliverables, and commercial enterprise extensions are strictly segregated to prevent vendor lock-in and guarantee zero conflict of interest.

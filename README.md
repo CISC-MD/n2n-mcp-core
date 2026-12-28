@@ -1,8 +1,8 @@
 # n2n-mcp-core
 
-Reference implementation of **RFC-001 (N2N-PQC v2.0)**: hybrid post-quantum authenticated transport for Model Context Protocol (MCP) over HTTP.
+Reference implementation of **RFC-001 (N2N-PQC v2.0)**: hybrid post-quantum authenticated transport for Model Context Protocol (MCP `2024-11-05`) over HTTP.
 
-Stewarded by **I.P. CISC (`CISC-MD`)** under the **Apache-2.0** license.
+Stewarded by **I.P. CISC (`CISC-MD`)** under the **Apache-2.0** license. Published packages: `n2n-mcp-core@2.0.0-beta.1` (npm) and `n2n-pqc==2.0.0b1` (PyPI).
 
 ## Protocol Specification (RFC-001 Profile `0x02`)
 
@@ -14,6 +14,12 @@ Stewarded by **I.P. CISC (`CISC-MD`)** under the **Apache-2.0** license.
 - **Session Resumption:** `HKDF-SHA3-256` per-nonce key derivation from `kTicket` (`900 s` TTL / `10,000` frames).
 
 Profile `0x01` (`X25519` + `Ed25519`) is supported for classical fallback when not pinned to `0x02`.
+
+Live gateway endpoints at `https://api.n2n.md`:
+- `POST /v1/pqc/hello` — capability negotiation and signed transcript `T_neg`
+- `POST /v1/pqc/rpc` — 48-byte binary Sign-then-Encrypt MCP envelope transport
+- `POST /v1/mcp` — standard MCP (`2024-11-05`) JSON-RPC endpoint
+- `GET /health` — gateway health and profile status
 
 ## Quickstart (TypeScript / Node.js >= 20)
 

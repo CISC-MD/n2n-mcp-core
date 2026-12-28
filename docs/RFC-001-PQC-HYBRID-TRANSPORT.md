@@ -2,13 +2,14 @@
 
 ```text
 Document ID:     RFC-001
-Category:        Standards Track (Protocol Extension)
-Updates:         RFC-N2N-01 / SPECIFICATION_RFC v1.1.0
-Status:          Draft Standard (v1.0.0-draft.1 — Target Freeze: Q1 2027 M1)
+Category:        Standards Track
+MCP Version:     2024-11-05
+Status:          Implemented Reference Draft (v2.0.0-beta.1)
 Date:            December 2026
-Author:          Pavel Berezovschi, I.P. Center for Innovation in Cybersecurity (I.P. CISC)
+Author:          Pavel Berezovschi, I.P. CISC
 Repository:      https://github.com/CISC-MD/n2n-mcp-core
-Web Reference:   https://n2n.md/pqc
+Web Reference:   https://n2n.md
+Live Gateway:    https://api.n2n.md
 License:         Apache-2.0 (see ../LICENSE)
 ```
 
@@ -18,7 +19,7 @@ License:         Apache-2.0 (see ../LICENSE)
 
 This document specifies the **Post-Quantum Cryptography (PQC) Hybrid Transport and Dual Attestation** extension for the Node-to-Node (N2N) Protocol and Model Context Protocol (MCP) message exchange. It introduces a Crypto-Agility envelope header (`crypto_profile_id`), a domain-separated Hybrid Key Encapsulation Mechanism (KEM) combiner pairing `X25519` with NIST FIPS 203 `ML-KEM-768` via `HKDF-SHA3-256`, and a deterministic dual digital signature format pairing `Ed25519` with NIST FIPS 204 `ML-DSA-65` over RFC 8785 JSON Canonicalization Scheme (JCS) or RFC 8949 deterministic CBOR payloads.
 
-This specification supersedes the unauthenticated `AES-256-CBC` and `RSA-PSS` examples in RFC-N2N-01 v1.0 with authenticated Quantum-Resistant hybrid primitives designed to defend autonomous AI agent pipelines, B2A gateways, and edge nodes against *Harvest Now, Decrypt Later (HNDL)* adversaries and future cryptanalytic compromise of classical elliptic-curve assumptions.
+This specification defines authenticated Quantum-Resistant hybrid primitives designed to defend autonomous AI agent pipelines, B2A gateways, and edge nodes against *Harvest Now, Decrypt Later (HNDL)* adversaries and future cryptanalytic compromise of classical elliptic-curve assumptions.
 
 ---
 
@@ -30,7 +31,7 @@ The key words **"MUST"**, **"MUST NOT"**, **"REQUIRED"**, **"SHALL"**, **"SHALL 
 - **Quantum-Resistant:** Providing computational security guarantees against known quantum algorithms (e.g., Shor's algorithm and Grover's algorithm) at NIST Security Category 3 or higher.
 - **Crypto-Agility:** The architectural ability to negotiate, select, and migrate between cryptographic profiles via explicit wire identifiers (`crypto_profile_id`) without altering upper-layer N2N routing or MCP JSON-RPC 2.0 semantics.
 - **Hybrid Construction:** A cryptographic scheme combining a classical primitive (`X25519` or `Ed25519`) with a Post-Quantum Cryptography (PQC) primitive (`ML-KEM-768` or `ML-DSA-65`) such that security holds as long as at least one component remains unbroken.
-- **Initiator / Edge Node / Gateway Switchboard:** As defined in [RFC-N2N-01](../RFC_N2N_SPECIFICATION.md).
+- **Initiator / Responder / Gateway:** An **Initiator** is an MCP (`2024-11-05`) client or autonomous agent (`N2NPqcClient`) initiating a hybrid PQC session; a **Responder** is an MCP server or edge node (`N2NPqcServer`); the **Gateway** (`https://api.n2n.md`) exposes `/v1/pqc/hello`, `/v1/pqc/rpc`, `/v1/mcp`, and `/health`.
 
 ---
 
@@ -113,7 +114,7 @@ The entire 48-byte fixed header (`version` through `sig_len`) MUST be supplied a
 
 Active network attackers (including a compromised transit router or MITM proxy) may attempt to strip `0x02` from handshake offers to force peers onto Classical `0x01`. N2N prevents downgrade attacks through three mandatory mechanisms:
 
-1. **Manifest Policy Pinning:** During dynamic registration (`POST /v1/register`), each node publishes its `supported_profiles` (ordered preference list, e.g., `[2, 1]`), `min_profile_id`, and hybrid public keys in its signed manifest stored under `node:metadata:${uuid}` in Dragonfly/Redis.
+1. **Manifest Policy Pinning:** During capability negotiation (`POST /v1/pqc/hello`) and peer manifest pinning (`ManifestPinStore`), each node exchanges `supportedProfiles` (ordered preference list, e.g., `[2, 1]`), `minProfile`, and its hybrid signing public key, pinned per `nodeId` under `node:metadata:${nodeId}` in Redis.
 2. **Signed Negotiation Transcript:** During session establishment (`HELLO` / `HELLO_ACK`), both peers exchange ephemeral nonces and capability lists. Both peers compute:
    ```text
    T_neg = SHA3-256(
@@ -193,7 +194,7 @@ For `crypto_profile_id = 0x01` (Classical), the exact same `HKDF-SHA3-256` deriv
 ### 5.1 Payload Canonicalization
 
 To prevent signature malleability across heterogeneous JSON/CBOR serializers in multi-language MCP clients and Edge Nodes:
-- **JSON Payloads (Default):** All MCP JSON-RPC 2.0 objects (`tools/call`, `tools/list`, `resources/read`, `tool_result`, N2N ACKs, and `/v1/register` manifests) MUST be canonicalized strictly according to **RFC 8785 (JSON Canonicalization Scheme — JCS)** before signing and verification. Keys are sorted lexicographically by UTF-16 code units, numbers use ECMAScript deterministic formatting, and insignificant whitespace is removed.
+- **JSON Payloads (Default):** All MCP (`2024-11-05`) JSON-RPC 2.0 objects (`initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, and responses) and capability negotiation transcripts (`POST /v1/pqc/hello`) MUST be canonicalized strictly according to **RFC 8785 (JSON Canonicalization Scheme — JCS)** before signing and verification. Keys are sorted lexicographically by UTF-16 code units, numbers use ECMAScript deterministic formatting, and insignificant whitespace is removed.
 - **CBOR Payloads (Binary Mode):** When `flags & 0x02` (`CBOR_PAYLOAD`) is set, payloads MUST be encoded using **RFC 8949 Section 4.2 Core Deterministic Encoding**.
 
 ### 5.2 Domain-Separated Signing Input
@@ -305,7 +306,7 @@ A full `0x02` handshake frame (4,557 bytes binary; ~6.1 KiB base64url JSON) exce
 Performing a full `X25519 + ML-KEM-768` encapsulation on every MCP `tools/call` degrades tail latency and inflates bandwidth. To preserve sub-millisecond transport overhead during multi-turn AI agent sessions:
 
 1. **Stateless Per-Nonce Session-Ticket Resumption (`flags & 0x04`):**
-   - After an initial `0x02` handshake establishes `(session_id, k_tx, k_rx, k_ticket)`, both peers cache the immutable session record in memory or Dragonfly/Redis (`n2n:session:${session_id}`).
+   - After an initial `0x02` handshake establishes `(session_id, k_tx, k_rx, k_ticket)`, both peers cache the immutable session record in memory or Redis (`n2n:session:${session_id}`).
    - Subsequent MCP frames omit `kem_ciphertext` (`kem_ct_len = 0`) and derive a unique per-frame `AES-256-GCM` key statelessly from `k_ticket`:
      ```text
      k_msg = HKDF-Expand-SHA3-256(k_ticket, "N2N-MSG-KEY-v1\0" || session_id || uint8(dir) || nonce_12B, 32)
@@ -321,7 +322,7 @@ Performing a full `X25519 + ML-KEM-768` encapsulation on every MCP `tools/call` 
 
 ### 7.1 Harvest Now, Decrypt Later (HNDL) Threat Model
 
-Autonomous AI agent pipelines frequently transmit sensitive enterprise telemetry, PII-adjacent business state, and proprietary prompts across multi-hop B2A gateways. An adversary recording classical `X25519` or `RSA` ciphertexts today can store them indefinitely and retroactively decrypt them once a CRQC becomes available. By enforcing `X25519 + ML-KEM-768` (`0x02`), N2N provides immediate Quantum-Resistant confidentiality for data-in-transit while retaining classical `X25519` security as a hedge against unforeseen cryptanalytic advances in module-lattice problems.
+Autonomous AI agent pipelines frequently transmit sensitive enterprise telemetry, PII-adjacent business state, and proprietary prompts across multi-hop B2A gateways. An adversary recording classical `X25519` ciphertexts today can store them indefinitely and retroactively decrypt them once a CRQC becomes available. By enforcing `X25519 + ML-KEM-768` (`0x02`), N2N provides immediate Quantum-Resistant confidentiality for data-in-transit while retaining classical `X25519` security as a hedge against unforeseen cryptanalytic advances in module-lattice problems.
 
 ### 7.2 Key Zeroization & Memory Hygiene
 
@@ -333,7 +334,7 @@ Implementations MUST minimize the lifetime of secret key material in volatile me
 
 Lattice-based cryptography (`ML-KEM-768`, `ML-DSA-65`) involves Number Theoretic Transforms (NTT), modular reductions, and rejection sampling that are susceptible to timing and cache side-channel attacks if implemented naively.
 - Implementations MUST NOT hand-roll finite-field arithmetic, NTT, or elliptic-curve math.
-- Implementations MUST rely exclusively on an ACVP-validated NIST FIPS 203/204 reference library (`@noble/post-quantum`), with modular `CryptoProvider` interface for native OpenSSL 3.5+/liboqs/RustCrypto backends.
+- Implementations MUST rely exclusively on ACVP-validated NIST FIPS 203/204 libraries (`@noble/post-quantum` in TypeScript/Node.js `n2n-mcp-core@2.0.0-beta.1`; `cryptography` on OpenSSL 3.5+ in Python `n2n-pqc==2.0.0b1`), behind a modular `CryptoProvider` interface supporting native backends.
 
 ### 7.4 Replay Protection & Regulatory Alignment
 
@@ -372,5 +373,5 @@ Receivers MUST track `(session_id, nonce)` uniqueness and reject out-of-window `
 
 ### 8.2 Informative References
 
-- **[RFC-N2N-01]** Berezovschi, P., "RFC-N2N-01: Node-to-Node Transport Switchboard & Cryptographic Clearing Standard", I.P. CISC, May 2026 (`../RFC_N2N_SPECIFICATION.md`).
+- **[MCP-2024-11-05]** Model Context Protocol Specification, Revision `2024-11-05` (`https://spec.modelcontextprotocol.io/specification/2024-11-05/`).
 - **[EC-PQC-2024]** European Commission, "Recommendation (EU) 2024/1101 on a Coordinated Implementation Roadmap for the Transition to Post-Quantum Cryptography", April 2024.

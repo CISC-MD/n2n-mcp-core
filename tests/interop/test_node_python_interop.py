@@ -43,13 +43,13 @@ def _tsx_command() -> list[str]:
 
 
 class NodeServer:
-    """Runs tests/interop/node_server_harness.ts as a real subprocess."""
+    """Runs tests/interop/node_server_runner.ts as a real subprocess."""
 
     def __init__(self, allow_symmetric_only: bool = False) -> None:
         env = dict(os.environ)
         env["ALLOW_SYMMETRIC_ONLY"] = "1" if allow_symmetric_only else "0"
         self.proc = subprocess.Popen(
-            _tsx_command() + ["tests/interop/node_server_harness.ts"],
+            _tsx_command() + ["tests/interop/node_server_runner.ts"],
             cwd=REPO_ROOT,
             env=env,
             stdout=subprocess.PIPE,
@@ -60,7 +60,7 @@ class NodeServer:
         line = self.proc.stdout.readline()
         if not line:
             err = self.proc.stderr.read() if self.proc.stderr else ""
-            raise RuntimeError(f"Node harness failed to start: {err}")
+            raise RuntimeError(f"Node test server failed to start: {err}")
         info = json.loads(line)
         self.url: str = info["url"]
         self.node_id: str = info["nodeId"]
