@@ -57,13 +57,13 @@ pip install n2n-pqc
 ```
 
 ```python
-from n2n_pqc import N2NPqcClient, generate_sign_keypair
+from n2n_pqc import N2NPqcClient, generate_sign_key_pair
 
 client = N2NPqcClient(
     base_url="https://api.n2n.md",
     node_id="python-agent-1",
     key_id="python-agent-1#1",
-    sign_keypair=generate_sign_keypair(),
+    sign_key_pair=generate_sign_key_pair(),
     server_node_id="gateway-api-n2n-md",
 )
 

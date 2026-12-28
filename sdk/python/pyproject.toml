@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "n2n-pqc"
-version = "2.0.0a5"
+version = "2.0.0b1"
 description = "Python SDK for N2N-PQC (RFC-001 Profile 0x02): hybrid X25519+ML-KEM-768 / Ed25519+ML-DSA-65 transport"
 readme = "README.md"
 requires-python = ">=3.10"

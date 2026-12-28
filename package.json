@@ -1,6 +1,6 @@
 {
   "name": "n2n-mcp-core",
-  "version": "2.0.0-alpha.5",
+  "version": "2.0.0-beta.1",
   "description": "Hybrid post-quantum transport (X25519+ML-KEM-768, Ed25519+ML-DSA-65, AES-256-GCM) for MCP over HTTP (RFC-001 Profile 0x02).",
   "license": "Apache-2.0",
   "private": false,
