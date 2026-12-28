@@ -84,6 +84,7 @@ class N2NPqcClient:
         expected_server_sign_public_key: bytes | None = None,
         timeout: float = 30.0,
         now_ms: Callable[[], int] | None = None,
+        user_agent: str = "n2n-pqc-python/2.0.0",
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.node_id = node_id
@@ -95,6 +96,7 @@ class N2NPqcClient:
         self.expected_server_sign_public_key = expected_server_sign_public_key
         self.timeout = timeout
         self._now = now_ms or (lambda: int(time.time() * 1000))
+        self.user_agent = user_agent
         self._active: _ActiveSession | None = None
         self.last_request_frame: bytes | None = None
 
@@ -104,7 +106,10 @@ class N2NPqcClient:
             self.base_url + path,
             data=body,
             method="POST",
-            headers={"content-type": content_type},
+            headers={
+                "content-type": content_type,
+                "user-agent": self.user_agent,
+            },
         )
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
