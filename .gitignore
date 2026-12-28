@@ -16,3 +16,8 @@ coverage/
 # OS / Editor
 .DS_Store
 *.log
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/

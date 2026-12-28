@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "n2n-pqc"
+version = "2.0.0a3"
+description = "Python SDK for N2N-PQC (RFC-001 v2.0): hybrid X25519+ML-KEM-768 / Ed25519+ML-DSA-65 transport"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+  "cryptography>=48.0.0",
+  "rfc8785>=0.1.4",
+]
+
+[tool.setuptools]
+packages = ["n2n_pqc"]

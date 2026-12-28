@@ -333,6 +333,8 @@ export class N2NPqcServer {
         });
         res.end(raw, () => {
           req.socket?.end();
+          // Safety net for half-open clients that never send FIN.
+          setTimeout(() => req.socket?.destroy(), 1000).unref();
         });
         return;
       }
