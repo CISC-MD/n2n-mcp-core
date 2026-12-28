@@ -45,6 +45,10 @@ To protect autonomous AI agent pipelines and Business-to-Agent (B2A) / Model Con
 - Security & Disclosure Policy: [SECURITY.md](./SECURITY.md)
 - 2027 Engineering Roadmap (M1–M6): [ROADMAP.md](./ROADMAP.md)
 
+**Performance Note (Pure-JS Reference Backend):**
+- On Node.js pure JS (`@noble/post-quantum`), `X25519 + ML-KEM-768` adds `< 0.3 ms` over classical `X25519`, and `Resumed Symmetric-Only` (`HKDF + AES-256-GCM`, `sig_len = 0`) achieves sub-millisecond streaming latency.
+- The bottleneck in pure JS is `ML-DSA-65 Sign` (~11.5 ms due to lattice rejection sampling). For high-throughput signed gateways, a native backend (`OpenSSL 3.5+` / Rust N-API) is planned for **M5** behind the existing `CryptoProvider` interface.
+
 ---
 
 ## 🚀 Quickstart: Joining the Network

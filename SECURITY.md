@@ -6,8 +6,8 @@ The `n2n-mcp-core` project maintains active security support for the following p
 
 | Version / Profile | Cryptographic Suite | Security Support Status |
 | :--- | :--- | :--- |
-| **v2.x — Profile `0x02` (Hybrid PQC)** | `X25519 + ML-KEM-768` (FIPS 203) & `Ed25519 + ML-DSA-65` (FIPS 204) | **Active / Recommended** |
-| **v1.x — Profile `0x01` (Classical)** | `X25519` & `Ed25519` | **Supported (Legacy / Interop)** |
+| **v2.x — Profile `0x02` (Hybrid PQC)** | `X25519 + ML-KEM-768` (FIPS 203) & `Ed25519 + ML-DSA-65` (FIPS 204) | **In Development (Target Default for v2.0.0 GA — Q4 2027)** |
+| **v1.x — Profile `0x01` (Classical)** | `X25519` & `Ed25519` | **Active (Current Production / Legacy Interop)** |
 | **v1.0 — Legacy Examples** | `RSA-PSS` & `AES-256-CBC` | **Deprecated (Migrate to `0x02`)** |
 
 ---
@@ -41,7 +41,7 @@ We take the security of N2N protocol implementations, cryptographic combiners, a
 1. **Harvest Now, Decrypt Later (HNDL):** Passive adversaries capturing encrypted N2N/MCP traffic today for future decryption by a Cryptographically Relevant Quantum Computer (CRQC). Mitigated by hybrid `X25519 + ML-KEM-768` key encapsulation with `HKDF-SHA3-256` transcript binding.
 2. **Cryptographic Downgrade Attacks:** Active MITM adversaries attempting to strip `0x02` capabilities to force classical `0x01` handshakes. Mitigated by signed capability negotiation transcripts, manifest profile pinning, and AAD-bound `crypto_profile_id` headers.
 3. **MCP Tool-Call Spoofing & Payload Malleability:** Adversaries injecting or mutating JSON-RPC 2.0 `tools/call` or `tool_result` frames. Mitigated by RFC 8785 JCS deterministic canonicalization and **strict conjunctive dual signature verification** (a frame is accepted ONLY if both `Ed25519` and `ML-DSA-65` verify).
-4. **Side-Channel & Implementation Bugs:** Custom mathematical implementations are strictly prohibited in this repository. All Post-Quantum Cryptography (PQC) primitives MUST be sourced from audited, constant-time NIST FIPS 203/204 libraries, and all ephemeral shared secrets MUST be explicitly zeroized in memory immediately after derivation.
+4. **Side-Channel & Implementation Bugs:** Custom mathematical implementations are strictly prohibited in this repository. All Post-Quantum Cryptography (PQC) primitives rely on ACVP-validated NIST FIPS 203/204 reference libraries (`@noble/post-quantum`) behind a modular `CryptoProvider` interface supporting native OpenSSL 3.5+/liboqs/RustCrypto backends, and all ephemeral shared secrets MUST be explicitly zeroized in memory immediately after derivation.
 
 For full protocol details, see [docs/RFC-001-PQC-HYBRID-TRANSPORT.md](./docs/RFC-001-PQC-HYBRID-TRANSPORT.md) and [https://n2n.md/pqc](https://n2n.md/pqc).
 

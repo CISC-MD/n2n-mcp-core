@@ -4,9 +4,9 @@
 Document ID:     RFC-001
 Category:        Standards Track (Protocol Extension)
 Updates:         RFC-N2N-01 / SPECIFICATION_RFC v1.1.0
-Status:          Draft Standard (v1.0.0)
+Status:          Draft Standard (v1.0.0-draft.1 — Target Freeze: Q1 2027 M1)
 Date:            December 2026
-Author:          Pavel Berezovschi, Center for Innovation in Cybersecurity (I.P. CISC)
+Author:          Pavel Berezovschi, I.P. Center for Innovation in Cybersecurity (I.P. CISC)
 Repository:      https://github.com/CISC-MD/n2n-mcp-core
 Web Reference:   https://n2n.md/pqc
 License:         Apache-2.0 (see ../LICENSE)
@@ -78,11 +78,17 @@ When transmitting over binary streams (CBOR / Cap'n Proto / raw framing), the N2
 +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 |                   kem_ciphertext (kem_ct_len B)               |
 +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|             ciphertext_payload + 16B AEAD tag                 |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|                      signature (sig_len B)                    |
+|   AEAD(canonical_payload || signature) + 16B GCM auth tag     |
 +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 ```
+
+**Sign-then-Encrypt Composition:**
+For binary envelopes, the signature (`sig_len` bytes) is embedded inside the `AES-256-GCM` plaintext buffer rather than appended in cleartext:
+```text
+inner_plaintext = canonical_payload || signature
+ciphertext_with_tag = AES-256-GCM-Seal(key, nonce, inner_plaintext, AAD = header_48B)
+```
+On decryption, receivers split `inner_plaintext` at `plain.length - sig_len` and verify the signature over `canonical_payload`. Placing the signature inside the AEAD envelope prevents traffic-analysis fingerprinting of signature structure and binds signature confidentiality to the session key.
 
 **Header Field Semantics:**
 - `version` (uint8): MUST be `0x02` for RFC-001 envelopes.
@@ -91,15 +97,15 @@ When transmitting over binary streams (CBOR / Cap'n Proto / raw framing), the N2
   - Bit 0 (`0x01`): `DETACHED_SIG` — signature transmitted out-of-band (e.g., HTTP headers).
   - Bit 1 (`0x02`): `CBOR_PAYLOAD` — plaintext payload is RFC 8949 deterministic CBOR (unset = RFC 8785 JCS JSON).
   - Bit 2 (`0x04`): `SESSION_TICKET` — session resumption active (`kem_ct_len` MUST be `0`).
-  - Bit 3 (`0x08`): `FRAGMENTED` — frame is a fragment (see Section 6.2).
+  - Bit 3 (`0x08`): `FRAGMENTED` — **Deferred / Optional post-v2.0** (out-of-scope for v2.0; stream transports handle segmentation).
   - Bits 4–7: MUST be `0` and ignored on receipt unless defined by a future RFC.
 - `reserved` (uint8): MUST be `0x00`.
 - `session_id` (16 bytes): Unique session or key identifier.
-- `nonce` (12 bytes): Unique per-message `AES-256-GCM` initialization vector; MUST NOT repeat under the same derived traffic key.
-- `timestamp_ms` (uint64): Sender UTC wall-clock time in milliseconds. Receivers SHOULD reject envelopes outside a configurable skew window (default: `+/- 30,000 ms`).
-- `payload_len` (uint32): Byte length of the encrypted payload plus its 16-byte `AES-256-GCM` authentication tag.
+- `nonce` (12 bytes): Unique per-message `AES-256-GCM` initialization vector formatted as `dir (1 B) || salt (3 B) || seq_n (8 B big-endian)` where `dir = 0x01` (Initiator -> Responder) or `0x02` (Responder -> Initiator). MUST NOT repeat under the same derived traffic key.
+- `timestamp_ms` (uint64): Sender UTC wall-clock time in milliseconds. Receivers SHOULD reject envelopes outside a configurable skew window (default: `+/- 30,000 ms`, error `-32043`).
+- `payload_len` (uint32): Byte length of `AEAD(canonical_payload || signature)` plus its 16-byte `AES-256-GCM` authentication tag.
 - `kem_ct_len` (uint16): Byte length of `kem_ciphertext` (`32` for `0x01`, `1120` for `0x02`, or `0` when `SESSION_TICKET` is set).
-- `sig_len` (uint16): Byte length of `signature` (`64` for `0x01`, `3373` for `0x02`, or `0` when `DETACHED_SIG` is set).
+- `sig_len` (uint16): Byte length of embedded `signature` (`64` for `0x01`, `3373` for `0x02`, or `0` when `DETACHED_SIG` is set).
 
 The entire 48-byte fixed header (`version` through `sig_len`) MUST be supplied as Additional Authenticated Data (AAD) to `AES-256-GCM`, cryptographically binding `crypto_profile_id`, `flags`, `session_id`, and `timestamp_ms` to the ciphertext.
 
@@ -117,7 +123,8 @@ Active network attackers (including a compromised transit router or MITM proxy) 
        selected_profile_id
    )
    ```
-   The responder MUST sign `T_neg` using the signature suite of `selected_profile_id`. If the initiator observes that the responder's pinned manifest advertises `0x02` (`ML-DSA-65`) but the responder selects `0x01`, the initiator MUST immediately abort the handshake with JSON-RPC error code `-32041` (`ERR_CRYPTO_DOWNGRADE_DETECTED`).
+   The initiator MUST compute `T_neg` strictly from its own **locally transmitted** `local_initiator_hello` (never from an echoed copy returned by the peer or an intermediary). The responder MUST sign `T_neg` using the signature suite of `selected_profile_id`.
+   **First-Contact & Monotonic Pinning Policy:** Once a peer `node_id` is observed or registered with `0x02` (`Hybrid PQC`), the node's pinned minimum profile monotonically advances to `0x02` and MUST NOT be downgraded back to `0x01`. If the initiator observes that the responder's pinned manifest advertises `0x02` (`ML-DSA-65`) but the responder selects `0x01`, or if `T_neg` verification fails against `local_initiator_hello`, the initiator MUST immediately abort the handshake with JSON-RPC error code `-32041` (`ERR_CRYPTO_DOWNGRADE_DETECTED`).
 3. **Header-Bound Authentication:** Because `crypto_profile_id` is included both in the AEAD AAD and in the domain-separated signing input (Section 5.2), any post-negotiation mutation of `crypto_profile_id` causes deterministic verification failure.
 
 ---
@@ -163,7 +170,17 @@ OKM  = HKDF-Expand-SHA3-256(PRK = PRK, info = info, L = 96)
 The 96-byte `OKM` is partitioned into three independent 32-byte symmetric keys:
 - `k_tx = OKM[0..31]` — Initiator-to-Responder `AES-256-GCM` traffic key.
 - `k_rx = OKM[32..63]` — Responder-to-Initiator `AES-256-GCM` traffic key.
-- `k_ticket = OKM[64..95]` — Session-ticket resumption / ratchet root key.
+- `k_ticket = OKM[64..95]` — Session-ticket root key for **stateless per-nonce frame key derivation**:
+  ```text
+  k_msg = HKDF-Expand-SHA3-256(
+      k_ticket,
+      "N2N-MSG-KEY-v1" || 0x00 || session_id (16 B) || uint8(dir) || nonce (12 B),
+      32
+  )
+  ```
+  This eliminates mutable per-message ratchet state and locking races across parallel stateless workers while preserving per-frame key isolation and replay protection via `(session_id, nonce)` uniqueness with `NX` TTL caches.
+
+**WebCrypto Implementation Caveat:** The W3C Web Cryptography API (`SubtleCrypto`) does not natively standardize `SHA3-256` across all runtimes. Implementations MUST use a FIPS 202-compliant `SHA3-256` library (e.g., `@noble/hashes/sha3.js` in Node.js/TypeScript or OpenSSL 3.5+ / RustCrypto `sha3`) rather than falling back to `SHA-256`.
 
 Binding `ct_x25519`, `ct_mlkem768`, `pk_x25519`, and `pk_mlkem768` into `salt` ensures IND-CCA2 preservation (preventing ciphertext re-encapsulation or substitution attacks), while binding `sender_node_id`, `receiver_node_id`, `session_id`, and `transcript_hash` into `info` prevents cross-protocol and cross-session key confusion.
 
@@ -189,15 +206,19 @@ payload_digest = SHA3-256(canonical_payload_bytes)     // 32 bytes
 M_sig = "N2N-MCP-ATTEST-v1" || 0x00 ||
         uint8(crypto_profile_id) ||
         uint8(canonicalization_id) ||                  // 0x01 = RFC8785-JCS, 0x02 = RFC8949-CBOR
+        session_id (16 B) ||
         uint64_be(timestamp_ms) ||
         uint16_be(len(key_id)) || utf8(key_id) ||
+        uint16_be(len(receiver_node_id)) || utf8(receiver_node_id) ||
         payload_digest (32 B)
 ```
+
+Binding `session_id` and `receiver_node_id` into `M_sig` prevents cross-session and cross-recipient forwarding of validly signed `tool_result` or `tools/call` attestations.
 
 - Under `0x01` (Classical): `sig = Ed25519.Sign(sk_ed25519, M_sig)` (64 bytes).
 - Under `0x02` (Hybrid PQC):
   - `sig_ed25519 = Ed25519.Sign(sk_ed25519, M_sig)` (64 bytes)
-  - `sig_mldsa65 = ML-DSA-65.Sign(sk_mldsa65, M_sig)` (3,309 bytes, FIPS 204 pure ML-DSA-65 with empty context or explicit `ctx = "N2N-MCP-ATTEST-v1"` where supported; implementations MUST use pure ML-DSA-65 with `ctx = ""` over `M_sig` for maximum cross-library interoperability).
+  - `sig_mldsa65 = ML-DSA-65.Sign(sk_mldsa65, M_sig)` (3,309 bytes, **pure FIPS 204 ML-DSA-65 strictly with empty context `ctx = ""`** over `M_sig` for deterministic cross-library interoperability).
   - Binary concatenation: `sig_hybrid = sig_ed25519 (64 B) || sig_mldsa65 (3309 B)` — Total: **3,373 bytes**.
 
 ### 5.3 Embedded and Detached Wire Encodings
@@ -276,20 +297,23 @@ Hybrid Post-Quantum Cryptography (PQC) introduces deterministic byte expansion c
 
 A full `0x02` handshake frame (4,557 bytes binary; ~6.1 KiB base64url JSON) exceeds standard Ethernet MTU (1,500 bytes) and typical UDP/QUIC initial datagram budgets (1,200 bytes):
 
-1. **Stream Transports (HTTP/2, HTTP/3, SSE over TLS):** The N2N Gateway (`api.n2n.md`) relies on underlying stream segmentation. Gateways MUST configure HTTP header buffer limits to at least `16 KiB` when `DETACHED_SIG` headers (`X-N2N-Sig-MLDSA65` is ~4,412 ASCII chars in base64url) are enabled. High-throughput A2A streams SHOULD negotiate CBOR binary framing (`flags & 0x02`) to eliminate the ~33% base64url expansion.
-2. **Datagram / Constrained Edge Links:** When operating over MTU-constrained links, senders MAY set `flags & 0x08` (`FRAGMENTED`) and prepend a 12-byte fragment descriptor (`msg_id: uint64`, `frag_index: uint16`, `frag_total: uint16`), capping each fragment at `1,200 bytes`. Receivers MUST enforce a reassembly timeout of `5,000 ms`, a maximum `frag_total` of `64`, and a per-peer unauthenticated buffer ceiling of `256 KiB` to mitigate reassembly-buffer exhaustion DoS.
+1. **Stream Transports (HTTP/2, HTTP/3, SSE, WebSocket over TLS):** The N2N Gateway (`api.n2n.md`) relies on underlying stream segmentation. Gateways MUST configure HTTP header buffer limits to at least `16 KiB` when `DETACHED_SIG` headers (`X-N2N-Sig-MLDSA65` is ~4,412 ASCII chars in base64url) are enabled. High-throughput A2A streams SHOULD negotiate CBOR binary framing (`flags & 0x02`) to eliminate the ~33% base64url expansion.
+2. **Datagram / UDP Fragmentation (`flags & 0x08`) — *Deferred / Optional post-v2.0*:** Manual application-layer UDP fragmentation (12-byte fragment descriptor, `1,200 B` chunking) is out-of-scope for `v2.0` because N2N/MCP operates over HTTP/2, SSE, and WebSocket stream transports.
 
 ### 6.3 Session-Ticket Caching for Low MCP Latency
 
 Performing a full `X25519 + ML-KEM-768` encapsulation on every MCP `tools/call` degrades tail latency and inflates bandwidth. To preserve sub-millisecond transport overhead during multi-turn AI agent sessions:
 
-1. **Ephemeral Session-Ticket Resumption (`flags & 0x04`):**
-   - After an initial `0x02` handshake establishes `(session_id, k_tx, k_rx, k_ticket)`, both peers cache the session state in memory or Dragonfly/Redis (`n2n:session:${session_id}`).
-   - Subsequent MCP frames omit `kem_ciphertext` (`kem_ct_len = 0`) and derive per-message AEAD keys via a forward-secure symmetric ratchet: `k_msg_n = HKDF-Expand-SHA3-256(k_chain_{n-1}, "N2N-MSG-KEY" || uint64_be(seq_n), 32)`, immediately zeroizing `k_chain_{n-1}`.
-   - Session tickets MUST expire after **15 minutes (`900s`)** OR **10,000 messages**, whichever occurs first, forcing a fresh `X25519 + ML-KEM-768` re-encapsulation for Post-Compromise Security (PCS).
-2. **Amortized Batch Attestation (Optional for High-Frequency Telemetry):**
-   - State-mutating MCP calls (`tools/call`, financial clearing, `/v1/register`) MUST carry individual `Ed25519 + ML-DSA-65` dual signatures.
-   - High-frequency read-only telemetry streams MAY negotiate a bounded Merkle batch window (`N <= 32` frames or `<= 100 ms`), signing the SHA3-256 Merkle root once with `Ed25519 + ML-DSA-65` while authenticating individual frames with the `AES-256-GCM` session key.
+1. **Stateless Per-Nonce Session-Ticket Resumption (`flags & 0x04`):**
+   - After an initial `0x02` handshake establishes `(session_id, k_tx, k_rx, k_ticket)`, both peers cache the immutable session record in memory or Dragonfly/Redis (`n2n:session:${session_id}`).
+   - Subsequent MCP frames omit `kem_ciphertext` (`kem_ct_len = 0`) and derive a unique per-frame `AES-256-GCM` key statelessly from `k_ticket`:
+     ```text
+     k_msg = HKDF-Expand-SHA3-256(k_ticket, "N2N-MSG-KEY-v1\0" || session_id || uint8(dir) || nonce_12B, 32)
+     ```
+   - No mutable ratchet chain or `MAX_SKIP` window is maintained in Redis, preventing race conditions across concurrent workers. Replay protection is enforced via atomic `(session_id, nonce)` `SET NX` entries in a TTL replay cache.
+   - Session tickets MUST expire after **15 minutes (`900s`)** OR **10,000 frames**, whichever occurs first (`-32046`, `ERR_SESSION_EXPIRED_OR_RESYNC`), forcing a fresh `X25519 + ML-KEM-768` re-encapsulation for Post-Compromise Security (PCS).
+2. **Amortized Merkle Batch Attestation — *Deferred / Optional post-v2.0*:**
+   - All `v2.0` MCP calls and results carry individual `Ed25519 + ML-DSA-65` dual signatures. Bounded Merkle batch attestation for high-frequency read-only telemetry is deferred to post-v2.0.
 
 ---
 
@@ -309,7 +333,7 @@ Implementations MUST minimize the lifetime of secret key material in volatile me
 
 Lattice-based cryptography (`ML-KEM-768`, `ML-DSA-65`) involves Number Theoretic Transforms (NTT), modular reductions, and rejection sampling that are susceptible to timing and cache side-channel attacks if implemented naively.
 - Implementations MUST NOT hand-roll finite-field arithmetic, NTT, or elliptic-curve math.
-- Implementations MUST rely exclusively on audited, constant-time NIST FIPS 203 / FIPS 204 libraries (e.g., `@noble/post-quantum`, `liboqs`, OpenSSL 3.5+, BoringSSL, or RustCrypto `ml-kem`/`ml-dsa`) validated against official NIST ACVP test vectors.
+- Implementations MUST rely exclusively on an ACVP-validated NIST FIPS 203/204 reference library (`@noble/post-quantum`), with modular `CryptoProvider` interface for native OpenSSL 3.5+/liboqs/RustCrypto backends.
 
 ### 7.4 Replay Protection & Regulatory Alignment
 
@@ -317,6 +341,17 @@ Receivers MUST track `(session_id, nonce)` uniqueness and reject out-of-window `
 - **EU NIS2 Directive (EU 2022/2555)** cryptographic risk-management requirements;
 - **European Commission Recommendation (EU) 2024/1101** on a Coordinated Implementation Roadmap for the transition to Post-Quantum Cryptography;
 - **GDPR Article 5(1)(f)** integrity and confidentiality mandates and **Republic of Moldova Law No. 195/2024** on Personal Data Protection.
+
+### 7.5 JSON-RPC 2.0 Error Code Registry
+
+| Code | Symbol | Condition |
+| ---: | :--- | :--- |
+| `-32041` | `ERR_CRYPTO_DOWNGRADE_DETECTED` | Downgrade attempt (`0x02 -> 0x01`) for pinned node or `T_neg` mismatch against local `initiator_hello`. |
+| `-32042` | `ERR_SIGNATURE_INVALID` | Uniform failure for invalid `Ed25519`/`ML-DSA-65` signature, malformed header, or AEAD AAD authentication failure. |
+| `-32043` | `ERR_TIMESTAMP_SKEW` | Envelope `timestamp_ms` outside the permitted skew window (`+/- 30,000 ms`). |
+| `-32044` | `ERR_KEM_DECAPSULATION_FAILED` | Invalid KEM key/ciphertext length or low-order `X25519` point (`ss_x25519 == 0^32`). |
+| `-32045` | `ERR_REPLAY_DETECTED` | Duplicate `(session_id, nonce)` pair observed within the active replay cache TTL. |
+| `-32046` | `ERR_SESSION_EXPIRED_OR_RESYNC` | Session ticket exceeded `900s` max age or `10,000` frames; fresh hybrid KEM encapsulation required. |
 
 ---
 

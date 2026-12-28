@@ -3,16 +3,29 @@
   "version": "1.0.0",
   "license": "Apache-2.0",
   "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
   "workspaces": [
     "apps/*",
     "packages/*"
   ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "dev:gateway": "npm run dev --workspace=n2n-gateway",
-    "build": "npm run build --workspaces",
-    "test": "npm run test --workspaces",
-    "test:pqc": "node --test tests/pqc_hybrid.test.ts",
-    "bench:pqc": "node benchmarks/pqc_overhead.ts"
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "build:workspaces": "npm run build --workspaces",
+    "test": "tsx --test tests/pqc.test.ts",
+    "bench": "tsx benchmarks/pqc_core_bench.ts"
   },
   "devDependencies": {
     "@types/node": "^20.19.41",
@@ -20,7 +33,9 @@
     "typescript": "^5.3.3"
   },
   "dependencies": {
+    "@noble/curves": "^2.5.2",
     "@noble/hashes": "^2.5.0",
-    "@noble/post-quantum": "^0.7.1"
+    "@noble/post-quantum": "^0.7.1",
+    "canonicalize": "^5.1.0"
   }
 }
